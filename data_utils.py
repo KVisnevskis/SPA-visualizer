@@ -1,6 +1,5 @@
-import pandas as pd
-import h5py
 import numpy as np
+import pandas as pd
 from scipy.spatial.transform import Rotation as R
 
 def quat_to_axes(quat):
@@ -9,14 +8,18 @@ def quat_to_axes(quat):
 
 def load_h5_data(filepath):
     runs = {}
-    with h5py.File(filepath, 'r') as f:
-        keys = list(f.keys())
-    for key in keys:
-        try:
-            df = pd.read_hdf(filepath, key=key)
-            runs[key] = df
-        except Exception as e:
-            print(f"Skipping {key}: {e}")
+    with pd.HDFStore(filepath, mode="r") as store:
+        for key in store.keys():
+            if not key.startswith("/runs/"):
+                continue
+            try:
+                df = store.get(key)
+            except Exception as e:
+                print(f"Skipping {key}: {e}")
+                continue
+
+            if isinstance(df, pd.DataFrame):
+                runs[key.rsplit("/", 1)[-1]] = df
     return runs
 
 def roll_pitch_to_matrix(roll, pitch):

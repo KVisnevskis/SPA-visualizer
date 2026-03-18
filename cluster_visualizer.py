@@ -1,5 +1,5 @@
 from PyQt5.QtWidgets import QWidget, QVBoxLayout, QFrame, QSlider, QLabel, QComboBox, QLineEdit, QPushButton, QHBoxLayout
-from PyQt5.QtCore import QTimer
+from PyQt5.QtCore import Qt, QTimer
 from pyqtgraph.opengl import GLViewWidget
 import numpy as np
 from data_utils import quat_to_axes, roll_pitch_to_matrix
@@ -9,6 +9,8 @@ class ClusterVisualizer(QWidget):
     def __init__(self, data):
         super().__init__()
         self.setWindowTitle("Cluster Orientation Visualizer")
+        if not data:
+            raise ValueError("No tabular runs were found in the selected HDF5 file.")
         self.data = data
         self.current_run = list(data.keys())[0]
         self.playing = False
@@ -21,7 +23,7 @@ class ClusterVisualizer(QWidget):
 
         # === Slider (top, full width) ===
         self.slider = QSlider()
-        self.slider.setOrientation(1)
+        self.slider.setOrientation(Qt.Horizontal)
         self.slider.valueChanged.connect(self.update_frame)
         main_layout.addWidget(self.slider)
 
@@ -50,8 +52,10 @@ class ClusterVisualizer(QWidget):
 
         self.box1_source = QComboBox()
         self.box1_source.addItems(["base quaternion", "tip quaternion", "base rotation matrix","roll and pitch", "roll and pitch cf","no yaw quaternion"])
+        self.box1_source.currentTextChanged.connect(self.update_frame)
         self.box2_source = QComboBox()
         self.box2_source.addItems(["base quaternion", "tip quaternion", "base rotation matrix","roll and pitch", "roll and pitch cf", "no yaw quaternion"])
+        self.box2_source.currentTextChanged.connect(self.update_frame)
         self.pos1_source, self.static_pos1_inputs = self._make_pos_selector(default=(-0.1, 0, 0))
         self.pos2_source, self.static_pos2_inputs = self._make_pos_selector(default=( 0.1, 0, 0))
 
@@ -84,6 +88,8 @@ class ClusterVisualizer(QWidget):
         selector.addItems(["base position", "tip position", "static"])
         selector.currentTextChanged.connect(self.update_frame)
         inputs = [QLineEdit(str(val)) for val in default]
+        for inp in inputs:
+            inp.textChanged.connect(self.update_frame)
         return selector, inputs
 
     def _static_input_layout(self, label, combo, inputs):
@@ -99,29 +105,43 @@ class ClusterVisualizer(QWidget):
 
     def get_position(self, row, source, static_inputs):
         if source == "base position":
-            return row[['BP_X', 'BP_Y', 'BP_Z']].values
+            columns = ['BP_X', 'BP_Y', 'BP_Z']
         elif source == "tip position":
-            return row[['TP_X', 'TP_Y', 'TP_Z']].values
+            columns = ['TP_X', 'TP_Y', 'TP_Z']
         elif source == "static":
             try:
                 return np.array([float(inp.text()) for inp in static_inputs])
             except ValueError:
                 return np.array([0.0, 0.0, 0.0])
+        else:
+            return np.array([0.0, 0.0, 0.0])
+
+        if set(columns).issubset(row.index):
+            return row[columns].values
         return np.array([0.0, 0.0, 0.0])
 
     def get_rotation_matrix(self, row, source):
         if source == "base quaternion":
-            return quat_to_axes(row[['BR_X', 'BR_Y', 'BR_Z', 'BR_W']].values)
+            columns = ['BR_X', 'BR_Y', 'BR_Z', 'BR_W']
+            if set(columns).issubset(row.index):
+                return quat_to_axes(row[columns].values)
         elif source == "tip quaternion":
-            return quat_to_axes(row[['TR_X', 'TR_Y', 'TR_Z', 'TR_W']].values)
+            columns = ['TR_X', 'TR_Y', 'TR_Z', 'TR_W']
+            if set(columns).issubset(row.index):
+                return quat_to_axes(row[columns].values)
         elif source == "no yaw quaternion":
-            return quat_to_axes(row[['q_no_yaw_x', 'q_no_yaw_y', 'q_no_yaw_z', 'q_no_yaw_w']].values)
+            columns = ['q_no_yaw_x', 'q_no_yaw_y', 'q_no_yaw_z', 'q_no_yaw_w']
+            if set(columns).issubset(row.index):
+                return quat_to_axes(row[columns].values)
         elif source == "base rotation matrix":
-            return row['R_mat']
+            if 'R_mat' in row.index:
+                return row['R_mat']
         elif source == "roll and pitch":
-            return roll_pitch_to_matrix(row['roll'], row['pitch'])
+            if {'roll', 'pitch'}.issubset(row.index):
+                return roll_pitch_to_matrix(row['roll'], row['pitch'])
         elif source == "roll and pitch cf":
-            return roll_pitch_to_matrix(row['cf_roll'], row['cf_pitch'])
+            if {'cf_roll', 'cf_pitch'}.issubset(row.index):
+                return roll_pitch_to_matrix(row['cf_roll'], row['cf_pitch'])
         return np.eye(3)
 
     def update_frame(self):

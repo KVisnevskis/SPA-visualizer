@@ -1,0 +1,8 @@
+PyQt5
+pyqtgraph
+PyOpenGL
+numpy
+scipy
+pandas
+h5py
+tables
