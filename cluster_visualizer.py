@@ -1,9 +1,9 @@
+from PyQt5.QtGui import QVector3D
 from PyQt5.QtWidgets import QWidget, QVBoxLayout, QFrame, QSlider, QLabel, QComboBox, QLineEdit, QPushButton, QHBoxLayout
 from PyQt5.QtCore import Qt, QTimer
-from pyqtgraph.opengl import GLViewWidget
 import numpy as np
 from data_utils import quat_to_axes, roll_pitch_to_matrix
-from visual_items import make_cube, draw_axes, add_floor_grid
+from visual_items import ScenicGLViewWidget, add_environment, draw_axes, make_cube
 
 class ClusterVisualizer(QWidget):
     def __init__(self, data):
@@ -17,6 +17,7 @@ class ClusterVisualizer(QWidget):
         self.dynamic_items = []
         self.timer = QTimer()
         self.timer.timeout.connect(self.advance_frame)
+        scene_center, scene_extent, floor_z = self._scene_environment()
 
         # === Main layout ===
         main_layout = QVBoxLayout(self)
@@ -32,8 +33,13 @@ class ClusterVisualizer(QWidget):
         main_layout.addLayout(bottom_layout)
 
         # === 3D View ===
-        self.gl_view = GLViewWidget()
-        self.gl_view.opts['distance'] = 2
+        self.gl_view = ScenicGLViewWidget()
+        self.gl_view.setCameraPosition(
+            pos=QVector3D(*scene_center),
+            distance=max(scene_extent * 4.0, 1.4),
+            elevation=18,
+            azimuth=-55,
+        )
         bottom_layout.addWidget(self.gl_view, stretch=4)
 
         # === Right-side control panel ===
@@ -75,7 +81,7 @@ class ClusterVisualizer(QWidget):
         control_layout.addWidget(self.time_label)
 
         # === Setup grid and slider ===
-        add_floor_grid(self.gl_view)
+        add_environment(self.gl_view, center=scene_center[:2], size=max(scene_extent * 4.8, 1.8), floor_z=floor_z)
         self.slider.setMinimum(0)
         self.slider.setMaximum(len(self.data[self.current_run]) - 1)
         self.slider.setValue(0)
@@ -102,6 +108,25 @@ class ClusterVisualizer(QWidget):
             row.addWidget(inp)
         layout.addLayout(row)
         return layout
+
+    def _scene_environment(self):
+        points = []
+        for df in self.data.values():
+            for cols in (["BP_X", "BP_Y", "BP_Z"], ["TP_X", "TP_Y", "TP_Z"]):
+                if set(cols).issubset(df.columns):
+                    points.append(df[cols].to_numpy(dtype=float))
+
+        if not points:
+            return np.array([0.0, 0.0, 0.0]), 0.5, -0.05
+
+        stacked = np.vstack(points)
+        mins = stacked.min(axis=0)
+        maxs = stacked.max(axis=0)
+        span = np.maximum(maxs - mins, 0.18)
+        center = (mins + maxs) / 2
+        extent = max(span[0], span[1], span[2])
+        floor_z = mins[2] - max(span[2] * 0.22, 0.05)
+        return center, extent, floor_z
 
     def get_position(self, row, source, static_inputs):
         if source == "base position":
