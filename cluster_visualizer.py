@@ -2,7 +2,7 @@ from PyQt5.QtGui import QVector3D
 from PyQt5.QtWidgets import QWidget, QVBoxLayout, QFrame, QSlider, QLabel, QComboBox, QLineEdit, QPushButton, QHBoxLayout
 from PyQt5.QtCore import Qt, QTimer
 import numpy as np
-from data_utils import quat_to_axes, roll_pitch_to_matrix
+from data_utils import quat_to_axes, roll_pitch_to_matrix, unscale_phi
 from visual_items import ScenicGLViewWidget, add_environment, draw_axes, make_cube
 
 class ClusterVisualizer(QWidget):
@@ -40,6 +40,20 @@ class ClusterVisualizer(QWidget):
             elevation=18,
             azimuth=-55,
         )
+        self.bending_label = QLabel(self.gl_view)
+        self.bending_label.setText("Bending Angle: --")
+        self.bending_label.setStyleSheet(
+            "color: white;"
+            "background-color: rgba(17, 31, 49, 180);"
+            "border: 1px solid rgba(255, 255, 255, 35);"
+            "border-radius: 10px;"
+            "padding: 8px 12px;"
+            "font-weight: 600;"
+        )
+        self.bending_label.setAlignment(Qt.AlignLeft | Qt.AlignTop)
+        self.bending_label.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.bending_label.move(16, 16)
+        self.bending_label.adjustSize()
         bottom_layout.addWidget(self.gl_view, stretch=4)
 
         # === Right-side control panel ===
@@ -56,14 +70,20 @@ class ClusterVisualizer(QWidget):
         self.play_button = QPushButton("Play")
         self.play_button.clicked.connect(self.toggle_playback)
 
+        rotation_sources = ["base quaternion", "tip quaternion", "no yaw quaternion"]
+
         self.box1_source = QComboBox()
-        self.box1_source.addItems(["base quaternion", "tip quaternion", "base rotation matrix","roll and pitch", "roll and pitch cf","no yaw quaternion"])
+        self.box1_source.addItems(rotation_sources)
         self.box1_source.currentTextChanged.connect(self.update_frame)
         self.box2_source = QComboBox()
-        self.box2_source.addItems(["base quaternion", "tip quaternion", "base rotation matrix","roll and pitch", "roll and pitch cf", "no yaw quaternion"])
+        self.box2_source.addItems(rotation_sources)
         self.box2_source.currentTextChanged.connect(self.update_frame)
         self.pos1_source, self.static_pos1_inputs = self._make_pos_selector(default=(-0.1, 0, 0))
         self.pos2_source, self.static_pos2_inputs = self._make_pos_selector(default=( 0.1, 0, 0))
+        self.box1_source.setCurrentText("base quaternion")
+        self.box2_source.setCurrentText("tip quaternion")
+        self.pos1_source.setCurrentText("base position")
+        self.pos2_source.setCurrentText("tip position")
 
         # === Add Controls to Right Panel ===
         control_layout.addWidget(QLabel("Select Run:"))
@@ -169,6 +189,11 @@ class ClusterVisualizer(QWidget):
                 return roll_pitch_to_matrix(row['cf_roll'], row['cf_pitch'])
         return np.eye(3)
 
+    def get_phi_degrees(self, row):
+        if "phi" not in row.index:
+            return None
+        return np.degrees(unscale_phi(row["phi"]))
+
     def update_frame(self):
         for item in self.dynamic_items:
             self.gl_view.removeItem(item)
@@ -177,6 +202,10 @@ class ClusterVisualizer(QWidget):
         df = self.data[self.current_run]
         row = df.iloc[self.slider.value()]
         self.time_label.setText(f"Time: {row['Time']:.3f} s")
+        phi_angle = self.get_phi_degrees(row)
+        phi_text = "--" if phi_angle is None else f"{phi_angle:.1f} deg"
+        self.bending_label.setText(f"Bending Angle: {phi_text}")
+        self.bending_label.adjustSize()
 
         pos1 = self.get_position(row, self.pos1_source.currentText(), self.static_pos1_inputs)
         pos2 = self.get_position(row, self.pos2_source.currentText(), self.static_pos2_inputs)

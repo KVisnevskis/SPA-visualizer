@@ -2,9 +2,21 @@ import numpy as np
 import pandas as pd
 from scipy.spatial.transform import Rotation as R
 
+PHI_SCALE_LO = -3.7209747332331133
+PHI_SCALE_HI = 0.8603594529295504
+
+
 def quat_to_axes(quat):
     rot = R.from_quat(quat)
     return rot.as_matrix()
+
+
+def unscale_signed_unit_range(value, lo, hi):
+    return lo + ((value + 1.0) * 0.5) * (hi - lo)
+
+
+def unscale_phi(phi_value):
+    return unscale_signed_unit_range(phi_value, PHI_SCALE_LO, PHI_SCALE_HI)
 
 def load_h5_data(filepath):
     runs = {}
