@@ -1,4 +1,6 @@
 *.pyc
+*.pyo
+__pycache__/
 .venv/
 .tmp/
 data/preprocessed_all_trials.h5

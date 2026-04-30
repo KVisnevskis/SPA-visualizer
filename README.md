@@ -32,6 +32,23 @@ To use it with this app:
 
 If you only want a quick first test, use the bundled sample file instead of the full dataset.
 
+## Citation
+
+If you use this visualiser or the associated dataset in your work, please cite the thesis:
+
+> Visnevskis, K. (2026). *Data-Driven Bending Angle Estimation for Soft Pneumatic Actuators:
+> Dataset, Methods, and Comparative Evaluation*. PhD thesis, University of Aberdeen.
+
+Dataset:
+
+> Visnevskis, K. (2025). SPA sensor dataset [Data set]. Zenodo.
+> https://doi.org/10.5281/zenodo.19666505
+
+## Requirements
+
+- Python 3.9 or later
+- A desktop environment with OpenGL support (the app will not run on headless servers)
+
 ## Installation
 
 Create a virtual environment, activate it, and install the dependencies from `requirements.txt`.
